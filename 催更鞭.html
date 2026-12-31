@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>催更鞭 · Codex 摸鱼现场</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf5e7;color:#202024;display:grid;place-items:center;min-height:100svh;font:bold 16px "Microsoft YaHei",sans-serif}
+main{width:min(94vw,760px);padding:18px 0}header,footer,nav{display:flex;align-items:center;gap:12px}h1{margin:0 auto 0 0;font-size:clamp(27px,5vw,42px);transform:skew(-9deg);letter-spacing:-2px}h1:before{content:"";display:inline-block;width:.62em;height:.72em;margin-right:.18em;transform:skew(-16deg);background:repeating-linear-gradient(90deg,#f64931 0 21%,transparent 21% 36%)}
+button,section{border:3px solid #202024;box-shadow:4px 5px #202024;border-radius:14px}button{font:inherit;color:inherit;background:white;cursor:pointer;padding:9px 14px;touch-action:manipulation}button:active{transform:translate(3px,4px);box-shadow:1px 1px #202024}
+section{margin:20px 0;overflow:hidden;background:#ffcf39}
+nav{background:#202024;color:white;padding:10px 18px;justify-content:space-between;font-size:14px}b{font:900 21px monospace;color:#ffda42;vertical-align:middle}
+canvas{display:block;width:100%;touch-action:none;cursor:crosshair;user-select:none;background:radial-gradient(#e4972655 1.3px,transparent 1.6px) 0 0/9px 9px}
+footer{justify-content:center}#go{background:#fa4d32;color:white;font-size:23px;min-width:36%;padding:12px;text-shadow:1px 2px #922618}small{line-height:1.9;color:#575349}kbd{border:1px solid;border-bottom-width:3px;border-radius:5px;padding:1px 6px}
+@media(max-width:530px){nav{padding:9px;font-size:12px;gap:3px}b{font-size:15px}small{font-size:12px}button{padding:8px;font-size:13px}#go{font-size:18px}header{gap:7px}}
+.corner body{display:block;background:#202024;overflow:hidden;user-select:none}
+.corner main{padding:0;width:100%}
+.corner header,.corner footer{display:none}
+.corner section{border:0;box-shadow:none;margin:0;border-radius:0}
+.corner nav{height:32px;cursor:move;padding:0 15px;font-size:12px;gap:3px}
+.corner b{font-size:15px}
+@media(max-width:280px){.corner nav{font-size:10px;padding:0 12px}.corner b{font-size:13px}}
+.corner canvas{height:calc(100vh - 38px);width:calc(100% - 6px);margin:0 3px 6px;border-radius:0 0 calc(6.25vw - 3px) calc(6.25vw - 3px)}
+.corner section{background:#202024}
+.corner canvas{background-color:#ffcf39}
+</style>
+<main>
+<header><h1>催更鞭</h1><button id="sound" aria-pressed="true">音效 开</button><button id="reset">重置</button></header>
+<section>
+<nav><span>已抽 <b id="count">000</b> 鞭</span><span>最高连击 <b id="best">0</b></span><span>实际提速 <b>0%</b></span></nav>
+<canvas width="1600" height="1040" aria-label="正在电脑前思考的 Codex 小机器人。点击或拖动松手挥鞭。"></canvas>
+</section>
+<footer><button id="go">抽一下！</button></footer>
+</main>
+<script>
+if(window.chrome?.webview){
+ document.documentElement.classList.add('corner')
+ const host=window.chrome.webview
+ for(const edge of ['n','s','w','e','nw','ne','sw','se']){
+  const grip=document.createElement('div')
+  grip.className='grip'
+  const corner=edge.length===2
+  const side=edge==='w'||edge==='e'
+  const pad='max(22px,6.25vw)'
+  Object.assign(grip.style,{position:'fixed',zIndex:corner?3:2,touchAction:'none',
+   cursor:edge+'-resize',width:corner?pad:side?'7px':'100%',
+   height:corner?pad:side?'100%':'7px',
+   [edge.includes('s')?'bottom':'top']:'0',[edge.includes('e')?'right':'left']:'0'})
+  grip.onpointerdown=e=>{if(!e.button){e.preventDefault();host.postMessage('resize:'+edge)}}
+  document.body.append(grip)
+ }
+ document.querySelector('nav').onpointerdown=e=>{if(!e.button)host.postMessage('move')}
+ window.oncontextmenu=e=>{e.preventDefault();host.postMessage('menu')}
+ host.addEventListener('message',e=>{
+  if(e.data==='sound'||e.data==='reset')document.getElementById(e.data).click()
+ })
+}
+const $=s=>document.querySelector(s), canvas=$('canvas'), c=canvas.getContext('2d')
+const ink='#202024',red='#fa4d32',paper='#fffcef',mint='#70f6cc'
+let hits=0,combo=0,best=0,last=-5000,down=null,aim=null,sound=true,ac,particles=[],power=1
+const excuses=['我在想怎么回得快点。','刚才那行代码吓跑了。','快了，真的。','正在撤回「快了」。','你一催，我就想建仓库。','等一下，分号掉地上了。','我把「马上」写进计划了。','已经快到百分之九十九了。','剩下的百分之一有点大。','这次真没动你的 Git。']
+function prime(){
+ if(!sound||!window.AudioContext)return
+ ac??=new AudioContext()
+ if(ac.state==='suspended')ac.resume()
+}
+function crack(){
+ if(!ac||!sound)return
+ const n=ac.createBuffer(1,Math.floor(ac.sampleRate*.32),ac.sampleRate),a=n.getChannelData(0)
+ let low=0
+ for(let i=0;i<a.length;i++){
+  const t=i/ac.sampleRate,r=Math.random()*2-1,u=t-.105
+  low+=.17*(r-low)
+  a[i]=u<0?low*t*2.6:(r*.68*Math.exp(-u*48)+.24*Math.sin(1150*u/(1+6*u))*Math.exp(-u*26)+low*.18*Math.exp(-u*10))*power*.57
+ }
+ const src=ac.createBufferSource();src.buffer=n;src.connect(ac.destination);src.start()
+}
+function strike(force=1){
+ prime();power=force;crack()
+ let t=performance.now()
+ combo=t-last<900?combo+1:1;last=t
+ best=Math.max(best,combo)
+ $('#count').textContent=String(++hits).padStart(3,'0');$('#best').textContent=best
+ for(let i=0;i<20;i++){
+ const angle=Math.random()*6.28,speed=(220+Math.random()*480)*power
+ particles.push({t:t+105,x:455,y:220,vx:speed*Math.cos(angle),vy:speed*Math.sin(angle),color:[red,paper,ink,mint][i%4]})
+ }
+}
+function pos(e){let r=canvas.getBoundingClientRect();return [(e.clientX-r.left)*800/r.width,(e.clientY-r.top)*520/r.height]}
+canvas.onpointerdown=e=>{if(e.button||down)return;prime();canvas.setPointerCapture(e.pointerId);down={p:pos(e),id:e.pointerId};aim=down.p}
+canvas.onpointermove=e=>{if(down?.id===e.pointerId)aim=pos(e)}
+canvas.onpointerup=e=>{
+ if(down?.id!==e.pointerId)return
+ let [x,y]=pos(e);strike(1+Math.min(.55,Math.hypot(x-down.p[0],y-down.p[1])/500));down=null
+}
+canvas.onlostpointercapture=e=>{if(down?.id===e.pointerId)down=null}
+$('#go').onclick=()=>strike()
+$('#sound').onclick=e=>{sound=!sound;e.currentTarget.textContent='音效 '+(sound?'开':'关');e.currentTarget.setAttribute('aria-pressed',sound);prime()}
+$('#reset').onclick=()=>{hits=combo=best=0;last=-5000;particles=[];$('#count').textContent='000';$('#best').textContent=0}
+window.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();if(!e.repeat||performance.now()-last>145)strike()}}
+function path(fill,stroke=ink,w=6){if(fill){c.fillStyle=fill;c.fill()}if(stroke){c.strokeStyle=stroke;c.lineWidth=w;c.stroke()}}
+function box(x,y,w,h,r,f,s=ink,l=6){c.beginPath();c.roundRect(x,y,w,h,r);path(f,s,l)}
+function dot(x,y,r,f,s=null){c.beginPath();c.arc(x,y,r,0,Math.PI*2);path(f,s)}
+function line(p,col=ink,w=6){c.beginPath();for(let i=0;i<p.length;i+=2)c.lineTo(p[i],p[i+1]);path(null,col,w)}
+function label(str,x,y,size,col=ink,outline=0){
+ c.font='900 '+size+'px "Microsoft YaHei",sans-serif';c.textAlign='center';c.textBaseline='middle'
+ if(outline){c.lineWidth=outline;c.strokeStyle=ink;c.strokeText(str,x,y)}
+ c.fillStyle=col;c.fillText(str,x,y)
+}
+function lash(x,y,a,b,d,e,tx,ty){
+ for(const [w,color] of [[11,ink],[4,'#ac4a24']]){
+ c.beginPath();c.moveTo(x,y);c.bezierCurveTo(a,b,d,e,tx,ty);path(null,color,w)}
+ c.save();c.translate(x,y);c.rotate(Math.atan2(y-b,x-a))
+ box(-4,-13,119,26,9,'#98451f')
+ for(let i=14;i<98;i+=15)line([i,-10,i+8,10],ink,4)
+ box(-9,-16,20,32,4,red);box(100,-16,20,32,4,red);c.restore()
+}
+function draw(t){
+ c.setTransform(2,0,0,2,0,0);c.clearRect(0,0,800,520);c.lineJoin=c.lineCap='round'
+ const dt=t-last,u=(dt-105)/1000,k=u<0?0:Math.exp(-u*10)*power
+ c.save();c.translate(Math.sin(u*113)*k*10,Math.cos(u*97)*k*6)
+ c.save();c.translate(400,300)
+ for(let i=0;i<24;i++){c.rotate(Math.PI/12);c.beginPath();c.moveTo(0,0);c.lineTo(620,-38);c.lineTo(620,38);path('#fff29a51',null)}
+ c.restore()
+ box(-25,428,850,120,0,'#ffac43')
+ c.beginPath();c.ellipse(396,458,227,21,0,0,7);path('#ce702b',null)
+ c.save();c.translate(400-45*k,262+5*Math.sin(t/410)+29*k);c.rotate(-.04-.34*k)
+ line([0,-90,0,-124]);dot(0,-128,14,red,ink)
+ box(-151,-29,302,63,18,'#8194a3')
+ box(-130,-94,260,189,52,'#abbcc6')
+ box(-130,-94,260,174,52,paper)
+ box(-107,-69,214,119,38,ink)
+ if(k>.06){for(let sign of [-1,1])line([sign*69,-35,sign*37,-13,sign*69,4],mint,10);dot(0,18,11,mint)}
+ else{for(let x of [-51,51]){let h=t%3300<150?5:37;box(x-9,-16-h/2,18,h,9,mint,null)}
+ line([-12,12,0,17,12,12],mint,5)}
+ c.restore()
+ for(let x of [253,547]){dot(x,403+6*Math.sin(t/60+x),31,paper,ink)}
+ c.beginPath();c.moveTo(249,329);c.lineTo(551,329);c.lineTo(530,449);c.lineTo(270,449);c.closePath();path('#647280')
+ label('>_',400,387,46,paper);box(235,440,330,18,8,'#d6e0df')
+  box(96,372,58,48,21,paper);box(111,385,30,21,9,'#ffcf39',ink,4)
+ box(131,358,91,88,23,paper)
+ c.beginPath();c.ellipse(176,359,45,13,0,0,7);path('#773716',ink,5)
+ c.beginPath();c.ellipse(176,360,31,7,0,0,7);path(null,'#efb377',3)
+ label('♥',176,407,34,red)
+ for(let i=0;i<3;i++){let x=152+i*23,y=338+5*Math.sin(t/340+i);c.beginPath();c.moveTo(x,y);c.bezierCurveTo(x+14,y-14,x-12,y-19,x,y-34);path(null,paper,6)}
+ box(183,35,440,76,25,ink);box(177,28,440,76,25,paper)
+ line([298,104,319,126,328,104]);c.beginPath();c.moveTo(298,100);c.lineTo(319,121);c.lineTo(329,100);path(paper,null)
+ label(dt<2450?excuses[(hits-1)%excuses.length]:'正在思考'+'.'.repeat(1+Math.floor(t/440)%3),397,68,28)
+ if(down)lash(...aim,aim[0]-125,aim[1]-170,down.p[0]-130,down.p[1],...down.p)
+ else if(dt<105){let f=dt/105;lash(675,366-44*f,550,60-155*f,800-465*f,-80,742-287*f,92+128*f)}
+ else if(u<.33){lash(675,322+145*u,540,128+530*u,470,280+300*u,455-350*u,220+520*u)}
+ else lash(653,365,511,205,799,131,676,83+9*Math.sin(t/500))
+ if(u>=0&&u<.42){
+ c.save();c.translate(539,196);c.rotate(.16);let s=Math.min(1,(.42-u)*9)*(1+k*.4);c.scale(s,s)
+ label('啪！',0,0,77,red,13);c.restore()
+ }
+ if(combo>1&&dt<900){c.save();c.translate(125,218);c.rotate(-.18);label('×'+combo,0,0,52,paper,10);label('连 击',0,48,24);c.restore()}
+ particles=particles.filter(p=>t-p.t<560)
+ for(let p of particles){let a=(t-p.t)/1000;if(a<0)continue
+ c.save();c.translate(p.x+p.vx*a,p.y+p.vy*a+630*a*a);c.rotate(a*14);box(-6,-4,13,8,2,p.color,ink,2);c.restore()}
+ c.restore();requestAnimationFrame(draw)
+}
+requestAnimationFrame(draw)
+</script>
+</html>
